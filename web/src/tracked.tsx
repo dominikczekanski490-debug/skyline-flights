@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { divLabel, isDiverted } from "./divert";
 import { api, best, delay, dist, dur, estDurMin, fmtT, fmtD, today, download, withEstArr, type Flight } from "./lib";
 import { useFlightPhoto } from "./livery";
 import { AirlineTile } from "./brand";
@@ -25,7 +26,7 @@ function Row({ f, open, del }: { f: Flight; open: () => void; del: () => void })
     <div className="trk card press" style={{ transform: `translateX(${dx}px)` }} onClick={() => dx ? setDx(0) : open()}
       onTouchStart={e => x0.current = e.touches[0].clientX} onTouchMove={e => { if (x0.current != null) setDx(Math.min(0, Math.max(-96, e.touches[0].clientX - x0.current))); }} onTouchEnd={() => { setDx(d => d < -48 ? -96 : 0); x0.current = null; }}>
       {ph?.src ? <img className="trk-ph" src={ph.src} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <div className="trk-ph none"><AirlineTile a={f.airline} className="card-tile" mode="colour" style={{ width: 52, height: 22 }} /><span>{f.aircraft?.model || f.airline?.name || ""}</span></div>}
-      <div className="trk-b"><div className="row between"><b>{f.origin?.iata} → {f.destination?.iata}</b><span className={"trk-dl " + (f.status === "cancelled" ? "bad" : dl == null ? "" : dl >= 15 ? "bad" : dl >= 5 ? "warn" : "ok")}>{f.status === "cancelled" ? "Cancelled" : dl == null ? "—" : dl >= 5 ? `+${dur(dl)}` : "On time"}</span></div>
+      <div className="trk-b"><div className="row between"><b>{f.origin?.iata} → {f.destination?.iata}</b><span className={"trk-dl " + (f.status === "cancelled" ? "bad" : dl == null ? "" : dl >= 15 ? "bad" : dl >= 5 ? "warn" : "ok")}>{f.status === "cancelled" ? "Cancelled" : isDiverted(f) ? divLabel(f, "dep") : dl == null ? "—" : dl >= 5 ? `+${dur(dl)}` : "On time"}</span></div>
         <div className="row g8 trk-s"><AirlineTile a={f.airline} className="card-tile" mode="colour" style={{ width: 40, height: 18 }} /><span>{f.number} · {fmtD(f.date, { weekday: "short", day: "numeric", month: "short" })}</span></div>
         <div className="trk-t">{tm("Sched", f.dep.scheduled, f.arr.scheduled, f)}{f.dep.actual || f.arr.actual ? " · " + tm("Actual", f.dep.actual, f.arr.actual, f) : ""}</div>
         <div className="trk-t">{[f.aircraft?.model, f.aircraft?.reg, `${Math.round(dist(f.origin, f.destination)).toLocaleString()} mi`].filter(Boolean).join(" · ")}</div></div></div></div>; }

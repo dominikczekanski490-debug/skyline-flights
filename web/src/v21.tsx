@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { divLabel } from "./divert";
 import { api, fmtT, best, delay, withEstArr, type Flight } from "./lib";
 import { leavePlan } from "./big";
 import { connections } from "./assist";
@@ -88,6 +89,6 @@ export function LockView({ flights, x }: { flights: Flight[]; x: ReactNode }) {
     <div className="lk-c">{h > 0 ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}:${String(s2).padStart(2, "0")}`}</div>
     <div className="lk-r"><b>{f.origin?.iata}</b><span>✈︎ {f.number}</span><b>{f.destination?.iata}</b></div>
     <div className="lk-g"><div><small>Departs</small><b>{fmtT(dep, f.origin?.tz)}</b></div><div><small>Gate</small><b>{f.dep?.gate || "—"}</b></div><div><small>Terminal</small><b>{f.dep?.terminal || "—"}</b></div><div><small>Arrives</small><b>{fmtT(arr, f.destination?.tz)}</b></div></div>
-    <div className={"lk-s " + (d != null && d >= 15 ? "bad" : "")}>{f.statusText || f.status || "Scheduled"}{d != null && d >= 5 ? ` · ${d} min late` : ""}</div>
+    <div className={"lk-s " + (d != null && d >= 15 ? "bad" : "")}>{divLabel(f, "dep") || f.statusText || f.status || "Scheduled"}{d != null && d >= 5 ? ` · ${d} min late` : ""}</div>
     <div className="faint xs" style={{ textAlign: "center", marginTop: 14 }}>Tip: add Skyline to your Home Screen and keep this open for a glanceable countdown.</div></div>;
 }

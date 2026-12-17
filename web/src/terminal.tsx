@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, fmtT, delay } from "./lib";
 import { AirlineTile, BRAND } from "./brand";
 import { withKtw, saveImage } from "./fids";
+import { divOf, divLabel } from "./divert";
 
 // Original CSS recreations inspired by reference photos of each airport's screens (see refs/). Not official designs.
 type Col = "time" | "dest" | "fl" | "logo" | "tag" | "gate" | "term" | "st" | "icon" | "est" | "tile" | "via";
@@ -85,7 +86,7 @@ const tagColor = (c = "") => { if (BRAND[c]) return BRAND[c]; let h = 0; for (co
 // FRA: Scheduled, Gate open, Boarding, Closed, Off Block, Departed, Cancelled; arr: Approaching, Delayed departure, Landed, On position, Baggage delivery (finished).
 // Avinor: New time (E), Departed (D), Arrived (A), Cancelled (C). Sydney: On Time, Delayed, Departed, Arrived, Cancelled, Diverted.
 export function status(f: any, dir: string) {
-  if (f.remark && typeof f.remark.txt === "string") return f.remark; // Games → Board studio custom remark (e.g. "Gate displayed at 11:35")
+  if (f.remark && typeof f.remark.txt === "string") { if (/^divert/i.test(f.remark.txt)) { const v = divOf(f, dir); if (v?.kind === "diverted") return { txt: divLabel(f, dir)!, k: "div dvx" }; } return f.remark; } // Games → Board studio custom remark (e.g. "Gate displayed at 11:35")
   if (f.liveOnly) { const alt = f.live?.alt; const a = typeof alt === "number" ? ` · ${Math.round(alt / 100) * 100} ft` : "";
     if (f.status === "approaching") return { txt: (f.statusText || "Approaching").replace(/ — /, " · ") + a, k: "blink ok" };
     if (f.status === "landed") return { txt: "Landed · on ground", k: "ok" };
@@ -94,11 +95,8 @@ export function status(f: any, dir: string) {
   const t = dir === "dep" ? f.dep : f.arr; const d = delay(t); const s = (f.statusText || "").toLowerCase(); const tz = dir === "dep" ? f.origin?.tz : f.destination?.tz;
   const at = (x?: string | null) => x ? " " + fmtT(x, tz) : ""; const g = (f.statusText || "").match(/gate\s+([A-Z]?\d+[A-Z]?)/i)?.[1] || t.gate; const gs = g ? " · Gate " + g : "";
   if (f.status === "cancelled" || /cancel/.test(s)) return { txt: "Cancelled", k: "bad" };
-  { const v = f.divert; const where = v ? v.city + (v.iata ? ` (${v.iata})` : "") : ""; // from the official feed's remark text only
-    if (v?.kind === "diverted") return { txt: "Diverted → " + where, k: "div" };
-    if (v?.kind === "alt_departure") return { txt: "Departing from " + where, k: "div" };
-    if (v?.kind === "alt_arrival") return { txt: "Arriving at " + where, k: "div" }; }
-  if (f.status === "diverted" || /divert/.test(s)) return { txt: f.diverted?.iata ? "Diverted → " + (f.diverted.city || f.diverted.iata) + ` (${f.diverted.iata})` : "Diverted", k: "div" };
+  { const v = divOf(f, dir); // from the official feed's remark / status text only; no place is ever guessed
+    if (v) return { txt: divLabel(f, dir)!, k: v.kind === "diverted" ? "div dvx" : "div" }; }
   if (dir === "dep") {
     { const D: any = t; if (D.actualKind === "offblock" && !D.takeoff && !D.airborneText && !(f.live && typeof f.live.alt === "number" && (f.live.gs || 0) > 80)) { const m = (Date.now() - Date.parse(D.actual)) / 6e4;
         if (m <= 40) return { txt: (m < 4 ? "Pushback" : "Taxiing") + " · left gate" + at(D.actual), k: "blink ok" }; return { txt: "Departed (est.)", k: "ok" }; }
@@ -193,7 +191,7 @@ export function TerminalBoard({ iata, dir: dir0, date, onClose, onDir, onOpen, c
       case "gate": { const g = (dir === "dep" ? t.gate : f.arr?.baggage) || ""; return (tt as any).gbox && g ? <i className="tb-g" data-z={g[0]}>{g}</i> : txt(g, 4); }
       case "term": return t.terminal ? (th === "fra" && !/^T/.test(t.terminal) ? "T" + t.terminal : t.terminal) : "";
       case "icon": return st.k ? <i className={"tb-ico " + st.k} /> : null;
-      case "st": return <span className={"tb-st " + st.k}>{solari ? <Flap text={st.txt} w={18} /> : st.txt}</span>;
+      case "st": { const dvS = solari && /\bdvx\b/.test(st.k) ? divLabel(f, dir, true) : null; return <span className={"tb-st " + st.k}>{solari ? <Flap text={dvS || st.txt} w={18} /> : st.txt}</span>; }
     } };
   const fraSt = (st: any) => th === "fra" ? <span className={"tb-st " + st.k}>{st.txt}</span> : null;
   const panel = (list: any[], k: number) => <div className="tb-panel" key={k}>

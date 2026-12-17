@@ -2,6 +2,7 @@
 // official boards of the airports it links to), "save as image" for any screen, and an auto-cycling kiosk viewer.
 import { useEffect, useState, type ReactNode } from "react";
 import { api, estDurMin } from "./lib";
+import { divOf } from "./divert";
 import { FullScreen } from "./gate";
 
 const KTW_AP = { iata: "KTW", icao: "EPKT", name: "Katowice International Airport", city: "Katowice", country: "Poland", lat: 50.4743, lon: 19.08, tz: "Europe/Warsaw" };
@@ -28,11 +29,11 @@ export async function ktwFlights(dir: string, date: string): Promise<any[]> {
       const dep = round5(sch - dur); const lateMin = a.estimated ? (Date.parse(a.estimated) - sch) / 6e4 : 0; const arrived = !!a.actual || /arrived|landed|on blocks|baggage/.test(st);
       out.push({ id: "ktw-" + num, number: num, airline: f.airline, aircraft: f.aircraft, origin: KTW_AP, destination: other, localName: (other?.city || "").toUpperCase(),
         dep: { scheduled: iso(dep), estimated: lateMin >= 15 ? iso(round5(dep + lateMin * 6e4)) : iso(dep), ...(arrived ? { actual: iso(round5((Date.parse(a.actual || a.estimated || a.scheduled)) - dur)) } : {}) },
-        arr: a, status: /cancel/.test(st) ? "cancelled" : arrived ? "departed" : lateMin >= 15 ? "delayed" : "scheduled", statusText: /cancel/.test(st) ? "Cancelled" : arrived ? "Departed" : "", ktwEst: true });
+        arr: a, status: divOf(f, dir)?.kind === "diverted" ? "diverted" : /cancel/.test(st) ? "cancelled" : arrived ? "departed" : lateMin >= 15 ? "delayed" : "scheduled", statusText: divOf(f, dir)?.kind === "diverted" ? f.statusText : /cancel/.test(st) ? "Cancelled" : arrived ? "Departed" : "", ...(divOf(f, dir) ? { divert: f.divert, diverted: f.diverted, remarksRaw: f.remarksRaw } : {}), ktwEst: true });
     } else { const d = f.dep || {}; const sch = Date.parse(d.scheduled || ""); if (!sch) continue;
       const arr = round5(sch + dur); const real = Date.parse(d.actual || d.offBlock || d.estimated || "") || 0; const est = real ? round5(real + dur) : arr; const landed = !!real && Date.now() > est;
       out.push({ id: "ktw-" + num, number: num, airline: f.airline, aircraft: f.aircraft, origin: other, destination: KTW_AP, localName: (other?.city || "").toUpperCase(), dep: d,
-        arr: { scheduled: iso(arr), estimated: iso(est), ...(landed ? { actual: iso(est) } : {}) }, status: /cancel/.test(st) ? "cancelled" : landed ? "landed" : "scheduled", statusText: /cancel/.test(st) ? "Cancelled" : "", ktwEst: true });
+        arr: { scheduled: iso(arr), estimated: iso(est), ...(landed ? { actual: iso(est) } : {}) }, status: divOf(f, dir)?.kind === "diverted" ? "diverted" : /cancel/.test(st) ? "cancelled" : landed ? "landed" : "scheduled", statusText: divOf(f, dir)?.kind === "diverted" ? f.statusText : /cancel/.test(st) ? "Cancelled" : "", ...(divOf(f, dir) ? { divert: f.divert, diverted: f.diverted, remarksRaw: f.remarksRaw } : {}), ktwEst: true });
     }
   }
   out.sort((a, b) => ((dir === "dep" ? a.dep : a.arr).scheduled < (dir === "dep" ? b.dep : b.arr).scheduled ? -1 : 1));

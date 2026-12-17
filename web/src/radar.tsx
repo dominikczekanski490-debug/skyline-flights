@@ -11,6 +11,7 @@ import { CC, flag } from "./countries";
 import { fTemp, wxSvg } from "./more";
 import { wxText } from "./lib";
 import { dotOf, clampDay } from "./days";
+import { divLabel, isDiverted } from "./divert";
 import { DayChips, DayEmpty, DotLegend } from "./daychips";
 import "./radar.css";
 
@@ -21,6 +22,7 @@ const cmp = (d: number) => ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.rou
 export { dotOf };
 const stLine = (f: any, dir: string, tz?: string) => { const t = dir === "dep" ? f.dep : f.arr;
   if (f.status === "cancelled") return "Cancelled";
+  { const dv = f.liveOnly ? null : divLabel(f, dir, true); if (dv) return dv; } // short form (IATA code) fits the narrow time column
   if (dir === "dep" && (t.actual || f.status === "departed" || f.status === "landed")) return t.actual ? "Departed " + fmtT(t.actual, tz) : "Departed";
   if (dir === "arr" && (t.actual || f.status === "landed")) return t.actual ? "Landed " + fmtT(t.actual, tz) : "Landed";
   if (t.estimated && t.estimated !== t.scheduled) return "Estimated " + fmtT(t.estimated, tz);
@@ -39,7 +41,7 @@ function useBoard(iata: string, dir: string, date: string, on = true) { const [d
 
 function Row({ f, dir, tz, onOpen }: any) { const t = dir === "dep" ? f.dep : f.arr; const o = dir === "dep" ? f.destination : f.origin; const dot = dotOf(f, dir); const ty = f.aircraft?.type || f.aircraft?.model || "";
   return <button className="rd-row" onClick={onOpen}>
-    <div className="rd-tm"><b>{f.liveOnly ? "Live" : fmtT(t.scheduled, tz)}</b><span><i className={"rd-dot kdot sd-" + dot} />{f.liveOnly ? f.statusText || "Live" : stLine(f, dir, tz)}</span></div>
+    <div className="rd-tm"><b>{f.liveOnly ? "Live" : fmtT(t.scheduled, tz)}</b><span className={!f.liveOnly && isDiverted(f, dir) ? "dv" : undefined}><i className={"rd-dot kdot sd-" + dot} />{f.liveOnly ? f.statusText || "Live" : stLine(f, dir, tz)}</span></div>
     <span className="rd-al"><AirlineTile a={f.airline || { iata: (f.number || "").slice(0, 2) }} mode="colour" /></span>
     <div className="rd-mid"><div className="rd-city">{o?.city || o?.name || "Unknown"}{o?.iata && <em>{o.iata}</em>}</div>
       <div className="rd-fn">{f.number}{ty && <em>{ty}</em>}{airborne(f, dir) && <span className="rd-live">LIVE</span>}</div></div>

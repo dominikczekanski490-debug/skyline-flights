@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { AirlineTile } from "./brand";
 import { fmtT, delay } from "./lib";
+import { divLabel, isDiverted } from "./divert";
 import { status as boardStatus } from "./terminal";
 import { etaOf } from "./eta";
 export const FRAPORT_GR = new Set("SKG CFU CHQ KGS KVA JMK JTR MJT PVK EFL ZTH RHO SMI JSI".split(" "));
@@ -12,6 +13,7 @@ const Clock = ({ tz }: { tz: string }) => { const [n, s] = useState(Date.now());
 function remark(f: any, dir: string): { t: string; k: string } { if (f.liveOnly) return { t: "", k: "" };
   const b = boardStatus(f, dir); const s = b.txt.replace(/ · Gate .*/, ""); const tz = (dir === "dep" ? f.origin : f.destination)?.tz;
   if (/cancel/i.test(s)) return { t: "Cancelled", k: "red" };
+  { const dv = divLabel(f, dir); if (dv) return { t: dv, k: isDiverted(f, dir) ? "red" : "amber" }; }
   if (/final call|closing|gate closed/i.test(s)) return { t: /final/i.test(s) ? "Final Call" : "Gate Closed", k: "red" };
   if (/boarding/i.test(s)) return { t: "Boarding", k: "green" };
   if (/gate open|go to gate/i.test(s)) return { t: "Gate Open", k: "green" };

@@ -50,7 +50,7 @@ export function GateBuilder() {
   };
   const next = () => { if (round + 1 >= ROUNDS) { setEnd({ nb: report(score) }); return; } const t = makeTask(1 + Math.floor((round + 1) / 2)); setTask(t); setMe(blank(t)); setRes(null); setRound(r => r + 1); };
   const again = () => { const t = makeTask(1); setTask(t); setMe(blank(t)); setRes(null); setRound(0); setScore(0); setStreak(0); setEnd(null); };
-  const [w, h] = DIM[task.style]; const stOpts = useMemo(() => (["wait", "gate", "pre", "boarding", "final", "closed", "departed", "delayed", "cancelled"] as GState[]), []);
+  const [w, h] = DIM[task.style]; const stOpts = useMemo(() => (["wait", "gate", "pre", "boarding", "final", "closed", "departed", "delayed", "cancelled"] as GState[]).concat(["diverting", "diverted"]), []);
   if (end) return <div className="gb"><div className="gb-end"><b>Shift over!</b><div className="gq-big">{score}</div><div>points · best streak {bestStreak}</div>{end.nb && <div className="gq-nb">New best!</div>}<button className="gp-btn pri" onClick={again}>Play again</button></div></div>;
   return <div className="gb">
     <div className="gq-top"><span>Screen {round + 1}/{ROUNDS} · Level {level}</span><div className="gq-bar"><i style={{ width: `${round / ROUNDS * 100}%` }} /></div><span>{score} pts{streak > 1 ? ` · 🔥${streak}` : ""}{best != null ? ` · best ${best}` : ""}</span></div>
@@ -66,6 +66,7 @@ export function GateBuilder() {
         <label className="gsx-f"><span>Departure time</span><input type="time" value={me.time} onChange={e => set({ time: e.target.value })} /></label>
         <label className="gsx-f"><span>Status</span><select value={me.st} onChange={e => set({ st: e.target.value as GState })}>{stOpts.map(k => <option key={k} value={k}>{ST[k].mag}</option>)}</select></label>
         {me.st === "delayed" && <label className="gsx-f"><span>New time</span><input type="time" value={me.est || ""} onChange={e => set({ est: e.target.value })} /></label>}
+        {(me.st === "diverted" || me.st === "diverting") && <label className="gsx-f"><span>Diverted to</span><input value={me.divTo || ""} maxLength={24} placeholder="e.g. Liverpool (optional)" onChange={e => set({ divTo: e.target.value || undefined })} /></label>}
       </div>
       <button className="gp-btn pri gb-go" onClick={check}>Put it on the screen ✓</button></>
       : <div className="gb-res"><div className="gb-pts">+{res.pts}</div><ul>{res.rows.map(([k, ok, v]) => <li key={k} className={ok ? "ok" : "bad"}>{ok ? "✓" : "✗"} {k}{!ok && <> — should be <b>{v}</b></>}</li>)}</ul>

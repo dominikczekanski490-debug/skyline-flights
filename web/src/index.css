@@ -738,3 +738,15 @@ html,body{overflow-x:hidden;overscroll-behavior-x:none}
 @keyframes ktwRoll{from{opacity:0;transform:rotateX(-80deg);transform-origin:50% 0}to{opacity:1;transform:none}}
 @keyframes ktwSwap{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.tb-ktw .tb-row,.tb-ktw .tb-title b{animation:none}}
+
+/* v47 diversion status on every terminal board theme: bold amber, with a soft highlight so it stands out from ordinary remarks */
+.tboard .tb-st.dvx{color:#ffb000!important;font-weight:800;background:rgba(255,176,0,.16);border-radius:4px;padding:0 .3em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.tb-cph .tb-st.dvx,.tb-ams .tb-st.dvx{color:#9a4b00!important;background:rgba(255,176,0,.35)}
+.tb-otp .tb-st.dvx{color:#ffe14a!important;background:rgba(255,225,74,.14)}
+.tb-lpa .tb-st.dvx,.tb-fgr .tb-st.dvx{color:#ffb000!important}
+.tb-solari .tb-st.dvx{background:none;padding:0}
+.tb-solari .tb-st.dvx .flap i{color:#ffb000}
+.trk-dl.bad{}
+/* v47: a long diversion chip ("Diverting to Liverpool (LPL)") may wrap instead of running over the flight number / gate */
+.brow2 .b2m.b2div{flex:1 1 auto}
+.b2chip.div{white-space:normal;line-height:1.25;display:inline-block;max-width:100%}

@@ -50,3 +50,6 @@
 .rd .al-tile img{width:100%;height:100%;object-fit:contain}
 .rd-wx b.nc{text-transform:none}
 .rd .dchips button{background:#fff;border-color:#e2e3e7;color:#16171a}.rd .dchips button.on{background:#1e1f22;color:#ffc21a}.rd .dlegend{color:#4a4d55}.rd .dempty{background:#fff}
+/* v47: diversion status — red text beside the red dot; wraps onto a second line if needed */
+.rd-tm span.dv{white-space:normal;color:#d3241c;font-weight:700;align-items:flex-start;line-height:1.2}
+.rd-tm span.dv .rd-dot{margin-top:3px;flex:none}

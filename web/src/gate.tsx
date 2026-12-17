@@ -12,15 +12,17 @@ import { status as boardStatus, TerminalBoard, THEMES } from "./terminal";
 import { TYPES, regCountry } from "./toolsdata";
 import { CC, flag } from "./countries";
 import { Kiosk, saveImage, withKtw, ktwFlights } from "./fids";
+import { divOf } from "./divert";
 import { Picto } from "./pictos";
 import "./gate.css";
 
 export type GStyle = "mag" | "krk" | "lhr" | "lpa" | "spot";
 export const GSTYLES: GStyle[] = ["mag", "krk", "lhr", "lpa", "spot"];
 export const GLABEL: Record<GStyle, string> = { mag: "MAN · EMA · STN", krk: "Kraków", lhr: "Heathrow", lpa: "Gran Canaria", spot: "Spotter" };
-export type GState = "wait" | "gate" | "pre" | "boarding" | "final" | "closed" | "departed" | "delayed" | "cancelled";
+export type GState = "wait" | "gate" | "pre" | "boarding" | "final" | "closed" | "departed" | "delayed" | "cancelled" | "diverting" | "diverted";
 export type GSpec = { style: GStyle; gate: string; al: string; alName?: string; num: string; dest: string; destPl?: string; time: string; est?: string; st: GState; stPl?: string; msg?: string; next?: string; nextPl?: string; lang?: "en" | "pl" | "enpl"; anim?: "live" | "cycle" | "none"; tz?: string; co?: string;
   /** Manchester: gate not in use → "Gate Closed" idle screen (neutral blue band, no flight). */ idle?: boolean; /** Gate-area scene around the screen (wall letter + striped desk). */ scene?: boolean;
+  /** Diversion: where the flight is diverted to, only if known (feed or typed by the user). */ divTo?: string;
   /** Spotter gate: ICAO type, registration, operator country, "rare visitor" note. */ ac?: string; reg?: string; regc?: string; rare?: string; /** Idle band wording (airport name, generic type; no operator logo). */ apt?: string };
 
 export const ST: Record<GState, { en: string; pl: string; mag: string; lhr: string; col: string; lcol: string; msg: string }> = {
@@ -33,11 +35,16 @@ export const ST: Record<GState, { en: string; pl: string; mag: string; lhr: stri
   departed: { en: "DEPARTED", pl: "ODLECIAŁ", mag: "Departed", lhr: "Departed", col: "#64748b", lcol: "#c8d2e3", msg: "This flight has departed." },
   delayed: { en: "DELAYED", pl: "OPÓŹNIONY", mag: "Delayed", lhr: "Delayed", col: "#f08c00", lcol: "#ffbf47", msg: "We apologise for the delay. Further information will be shown on this screen." },
   cancelled: { en: "CANCELLED", pl: "ODWOŁANY", mag: "Cancelled", lhr: "Cancelled", col: "#e11d2a", lcol: "#ff6b6b", msg: "This flight has been cancelled. Please contact your airline for assistance." },
+  diverting: { en: "DIVERTING", pl: "PRZEKIEROWANY", mag: "Diverting", lhr: "Diverting", col: "#d11f2a", lcol: "#ff6b6b", msg: "This flight is being diverted. Please contact your airline for assistance." },
+  diverted: { en: "DIVERTED", pl: "PRZEKIEROWANY", mag: "Diverted", lhr: "Diverted", col: "#d11f2a", lcol: "#ff6b6b", msg: "This flight has been diverted. Please contact your airline for assistance." },
 };
+export const isDiv = (st: GState) => st === "diverting" || st === "diverted";
+/** Gate status wording with the diversion destination when one is known: "Diverted to Liverpool". */
+export const divTxt = (s: { st: GState; divTo?: string }, base: string) => isDiv(s.st) && s.divTo ? `${base} ${s.st === "diverted" && /^[A-Z ]+$/.test(base) ? "TO" : "to"} ${s.divTo}` : base;
 const CYCLE: GState[] = ["wait", "gate", "pre", "boarding", "final", "closed"];
 export const STYLE_NAME: Record<GStyle, string> = { mag: "Manchester · East Midlands · Stansted", krk: "Kraków (EN/PL)", lhr: "Heathrow (portrait)", lpa: "Gran Canaria (DE/EN/ES)", spot: "Planespotting gate" };
 /** Gran Canaria gate screen: status bar wording and colour (cyan boarding bar as in the photo). */
-export const LPA_ST: Record<GState, [string, string]> = { wait: ["PLEASE WAIT", "#2a56b0"], gate: ["GATE OPEN", "#2fae4f"], pre: ["PRIORITY BOARDING", "#1fb8d6"], boarding: ["BOARDING", "#1fc0e0"], final: ["LAST CALL", "#ff3b1f"], closed: ["GATE CLOSED", "#a01c1c"], departed: ["DEPARTED", "#5b6472"], delayed: ["DELAYED", "#f29a00"], cancelled: ["CANCELLED", "#d11f2a"] };
+export const LPA_ST: Record<GState, [string, string]> = { wait: ["PLEASE WAIT", "#2a56b0"], gate: ["GATE OPEN", "#2fae4f"], pre: ["PRIORITY BOARDING", "#1fb8d6"], boarding: ["BOARDING", "#1fc0e0"], final: ["LAST CALL", "#ff3b1f"], closed: ["GATE CLOSED", "#a01c1c"], departed: ["DEPARTED", "#5b6472"], delayed: ["DELAYED", "#f29a00"], cancelled: ["CANCELLED", "#d11f2a"], diverting: ["DIVERTING", "#d11f2a"], diverted: ["DIVERTED", "#d11f2a"] };
 export const tzFor = (s: { style: GStyle; tz?: string }) => s.tz || (s.style === "krk" ? "Europe/Warsaw" : s.style === "lpa" ? "Atlantic/Canary" : "Europe/London");
 export const styleFor = (iata?: string): GStyle => iata === "KRK" ? "krk" : iata === "LHR" ? "lhr" : iata === "LPA" ? "lpa" : "mag";
 export const spaced = (n = "") => n.replace(/\s+/g, "").replace(/^([A-Z]{3}(?=\d)|[A-Z0-9]{2})(\d.*)$/, "$1 $2");
@@ -45,20 +52,22 @@ export const spaced = (n = "") => n.replace(/\s+/g, "").replace(/^([A-Z]{3}(?=\d
 /** Map a live flight's board remark to a gate-screen state (from the feed's own status text, see terminal.status). */
 export function stateOf(f: any): GState {
   const s = String(boardStatus(f, "dep").txt || "").toLowerCase();
-  if (/cancel/.test(s)) return "cancelled"; if (/final call|closing/.test(s)) return "final"; if (/boarding/.test(s)) return "boarding";
+  if (/cancel/.test(s)) return "cancelled"; if (/divert/.test(s)) return /^diverting/.test(s) ? "diverting" : "diverted"; if (/final call|closing/.test(s)) return "final"; if (/boarding/.test(s)) return "boarding";
   if (/go to gate|gate open/.test(s)) return "gate"; if (/gate closed/.test(s)) return "closed"; if (/departed|pushback|taxi|off block/.test(s)) return "departed";
   if (/delay|new time/.test(s)) return "delayed"; return "wait";
 }
+/** Diversion destination for a gate screen, from the feed only (city, else code). */
+const divPlace = (f: any) => { const d = divOf(f, "dep"); return d && d.kind === "diverted" ? d.city || d.iata || undefined : undefined; };
 const gateOf = (f: any) => String(f?.dep?.gate || (f?.statusText || "").match(/gate\s+([A-Z]?\d+[A-Z]?)/i)?.[1] || "");
 
 /** Gate-screen spec from real board data. Next-flight line = the next later departure listed for the same gate (KRK style). */
 export function specFromFlight(f: any, style: GStyle, board?: any[]): GSpec {
   const tz = f?.origin?.tz || "Europe/London"; const g = gateOf(f); const sched = f?.dep?.scheduled; const est = f?.dep?.estimated;
   let next = "", nextPl = "";
-  if (board && g) { const n = board.filter(x => x.id !== f.id && gateOf(x) === g && (x.dep?.scheduled || "") > (sched || "") && stateOf(x) !== "departed" && stateOf(x) !== "cancelled").sort((a, b) => a.dep.scheduled < b.dep.scheduled ? -1 : 1)[0];
+  if (board && g) { const n = board.filter(x => x.id !== f.id && gateOf(x) === g && (x.dep?.scheduled || "") > (sched || "") && stateOf(x) !== "departed" && stateOf(x) !== "cancelled" && !isDiv(stateOf(x))).sort((a, b) => a.dep.scheduled < b.dep.scheduled ? -1 : 1)[0];
     if (n) { next = `${spaced(n.number)} ${(n.destination?.city || n.destination?.iata || "").toUpperCase()} ${fmtT(n.dep.scheduled, tz)}`; nextPl = `${spaced(n.number)} ${(n.localName || n.destination?.city || "").toUpperCase()} ${fmtT(n.dep.scheduled, tz)}`; } }
   return { style, gate: g, al: f?.airline?.iata || "", alName: airlineName(f?.airline), num: f?.number || "", dest: f?.destination?.city || f?.destination?.name || f?.destination?.iata || "", destPl: f?.localName || undefined,
-    time: fmtT(sched, tz), est: est && est !== sched ? fmtT(est, tz) : undefined, st: stateOf(f), next, nextPl, lang: style === "krk" ? "enpl" : "en", anim: "live", tz };
+    time: fmtT(sched, tz), est: est && est !== sched ? fmtT(est, tz) : undefined, st: stateOf(f), divTo: isDiv(stateOf(f)) ? divPlace(f) : undefined, next, nextPl, lang: style === "krk" ? "enpl" : "en", anim: "live", tz };
 }
 
 const useNow = (ms = 1000) => { const [n, setN] = useState(Date.now()); useEffect(() => { const t = setInterval(() => setN(Date.now()), ms); return () => clearInterval(t); }, [ms]); return n; };
@@ -88,8 +97,8 @@ export function GateScreen({ s }: { s: GSpec }) {
     <div className="gm-top"><b>{s.gate || "—"}</b><i><Dep /></i></div>
     <div className="gm-ban" style={{ background: bg }}><Banner al={s.al} name={s.alName} cls="gm-logo" /></div>
     <div className="gm-row"><span>{s.num.replace(/\s+/g, "")}</span><span className="gm-dest">{s.dest}</span><span>{s.est && st === "delayed" ? s.est : s.time}</span></div>
-    <div className={"gm-bar" + (urgent && st === "final" ? " pulse" : "")} style={{ background: L.col }}>{s.msg && st === "wait" ? s.msg : L.mag}{st === "delayed" && s.est ? " " + s.est : ""}</div></div>;
-  if (s.style === "krk") { const dest = (pl && s.destPl ? s.destPl : s.dest).toUpperCase(); const stTxt = (pl ? L.pl : L.en) + (st === "delayed" && s.est ? " " + s.est : "");
+    <div className={"gm-bar" + (urgent && st === "final" ? " pulse" : "")} style={{ background: L.col }}>{s.msg && st === "wait" ? s.msg : divTxt({ st, divTo: s.divTo }, L.mag)}{st === "delayed" && s.est ? " " + s.est : ""}</div></div>;
+  if (s.style === "krk") { const dest = (pl && s.destPl ? s.destPl : s.dest).toUpperCase(); const stTxt = divTxt({ st, divTo: s.divTo }, pl ? L.pl : L.en) + (st === "delayed" && s.est ? " " + s.est : "");
     return <div className="gs gs-krk" role="img" aria-label={`${s.num} ${s.dest} ${L.en}`}>
       <div className="gk-ban" style={{ background: s.al === "FR" ? "#2457d6" : bg }}><Banner al={s.al} name={s.alName} cls="gk-logo" /></div>
       <div className="gk-body"><div className="gk-r1"><i className="gk-ico"><Dep c="#fff" /></i><b key={dest} className="gk-dest fade">{dest}</b><span className="gk-num">{spaced(s.num)}</span></div>
@@ -105,13 +114,13 @@ export function GateScreen({ s }: { s: GSpec }) {
       <div className="gc-dest">{s.dest.toUpperCase()}</div>
       {s.co && <div className="gc-co">{s.co.toUpperCase()}</div>}
       {s.msg && <div className="gc-msg">{s.msg}</div>}
-      <div className={"gc-st" + (urgent && st === "final" ? " pulse" : "")} style={{ background: col }}>{lab}{st === "delayed" && s.est ? " " + s.est : ""}</div></div>; }
+      <div className={"gc-st" + (urgent && st === "final" ? " pulse" : "")} style={{ background: col }}>{divTxt({ st, divTo: s.divTo }, lab)}{st === "delayed" && s.est ? " " + s.est : ""}</div></div>; }
   const tick = "Please keep your belongings with you at all times · Do not leave baggage unattended · Have your boarding pass and passport ready · ";
   return <div className="gs gs-lhr" role="img" aria-label={`Gate ${s.gate} ${s.num} ${s.dest} ${L.lhr}`}>
     <div className="gl-sign"><b>{s.gate || "—"}</b></div>
     <div className="gl-scr"><div className="gl-ban" style={{ background: `linear-gradient(165deg, color-mix(in srgb, ${bg} 55%, #7fa6ff), color-mix(in srgb, ${bg} 72%, #3b64d8))` }}>{!(hasLogo(s.al) || WHITE_LOGOS[s.al]) && <span className="gl-name">{(s.alName || AL_NAMES[s.al] || s.al).toUpperCase()}</span>}<Banner al={s.al} name={s.alName} cls="gl-logo" /></div>
       <div className="gl-dest">{s.dest}</div><div className="gl-time">{s.est && st === "delayed" ? s.est : s.time}</div>
-      <div className="gl-line" /><div className="gl-st"><b className={urgent && st === "final" ? "blink" : ""} style={{ color: L.lcol }}>{L.lhr}</b><span>{s.num.replace(/\s+/g, "")}</span></div><div className="gl-line" />
+      <div className="gl-line" /><div className="gl-st"><b className={urgent && st === "final" ? "blink" : ""} style={{ color: L.lcol }}>{divTxt({ st, divTo: s.divTo }, L.lhr)}</b><span>{s.num.replace(/\s+/g, "")}</span></div><div className="gl-line" />
       <div className="gl-msg">{s.msg || L.msg}</div>
       <div className="gl-foot"><div className="gl-tick"><span className={anim === "none" ? "" : "run"}>{tick}</span></div><em>{clock}</em></div></div></div>;
 }
@@ -132,7 +141,7 @@ function SpotScreen({ s, st, clock, urgent }: { s: GSpec; st: GState; clock: str
       {rare ? <span className={"sp-badge" + (urgent || rare === "RARE VISITOR" ? " glow" : "")}>★ {rare}</span> : s.ac ? <span className="sp-badge reg">REGULAR</span> : null}</div>
     <div className="sp-facts">{t ? <><span><small>FIRST FLEW</small>{t[3]}</span><span><small>SEATS</small>{t[4]}</span><span><small>RANGE</small>{t[5].toLocaleString("en-GB")} km</span></> : <span><small>TIP</small>Types are often confirmed 2–3 h before departure</span>}</div>
     <div className="sp-fl" style={{ ["--al" as any]: bg }}><AirlineTile a={{ iata: s.al, name: s.alName || AL_NAMES[s.al] || s.al }} className="sp-logo" mode="colour" /><b>{spaced(s.num)}</b><span className="sp-dest">{s.dest}</span><span>{s.est && st === "delayed" ? s.est : s.time}</span>
-      <span className={"sp-st" + (urgent && st === "final" ? " pulse" : "")} style={{ background: L.col }}>{L.lhr}</span></div></div>;
+      <span className={"sp-st" + (urgent && st === "final" ? " pulse" : "")} style={{ background: L.col }}>{divTxt({ st, divTo: s.divTo }, L.lhr)}</span></div></div>;
 }
 /** Gate-area scene: wall with the big gate number, the screen on a post and the white desk with a black diagonal stripe (MAN-style gate). */
 export function GateScene({ s, children }: { s: GSpec; children: ReactNode }) {
@@ -185,7 +194,7 @@ export function GateWall({ iata, x, open }: { iata: string; x?: ReactNode; open:
   useEffect(() => { let dead = false; const go = () => api(`/board/${iata}?dir=dep&date=${day}`).then(r => withKtw(iata, "dep", day, r)).then(r => !dead && setD(r)).catch(e => !dead && setD((p: any) => p && !p.error ? p : { error: e.message })); go(); const t = setInterval(go, 90e3); return () => { dead = true; clearInterval(t); }; }, [iata]);
   const [style, setStyle0] = useState<GStyle>(() => (localStorage.getItem("sk.gw.style." + iata) as GStyle) || styleFor(iata)); const setStyle = (k: GStyle) => { setStyle0(k); localStorage.setItem("sk.gw.style." + iata, k); };
   const [idle, setIdle] = useState(true); const [kiosk, setKiosk] = useState(false); const loose = style === "krk" || iata === "KTW";
-  const L = (d?.flights || []).filter((f: any) => !f.liveOnly && !["departed", "cancelled"].includes(stateOf(f)) && (gateOf(f) || loose)).slice(0, 24);
+  const L = (d?.flights || []).filter((f: any) => !f.liveOnly && !["departed", "cancelled", "diverted", "diverting"].includes(stateOf(f)) && (gateOf(f) || loose)).slice(0, 24);
   // Gates seen on today's board with nothing boarding in the next 3 hours → idle "Gate Closed" screens (Manchester style only).
   const idleGates = useMemo(() => { if (style !== "mag") return []; const busy = new Set(L.filter((f: any) => +new Date(f.dep?.estimated || f.dep?.scheduled) < Date.now() + 3 * 3600e3).map(gateOf));
     return [...new Set((d?.flights || []).map(gateOf).filter(Boolean) as string[])].filter(g => !busy.has(g)).sort(natural).slice(0, 18); }, [d, style]);
@@ -243,6 +252,7 @@ export function GateStudio({ init }: { init?: GSpec }) {
       {F("Time", <input type="time" value={s.time} onChange={e => setS({ time: e.target.value })} />)}
       {F("Status", <select value={s.st} onChange={e => setS({ st: e.target.value as GState, stPl: undefined })}>{(Object.keys(ST) as GState[]).map(k => <option key={k} value={k}>{s.style === "krk" ? `${ST[k].en} / ${ST[k].pl}` : s.style === "lhr" ? ST[k].lhr : s.style === "lpa" ? LPA_ST[k][0] : ST[k].mag}</option>)}</select>)}
       {s.st === "delayed" && F("New time", <input type="time" value={s.est || ""} onChange={e => setS({ est: e.target.value })} />)}
+      {isDiv(s.st) && F("Diverted to", <input value={s.divTo || ""} maxLength={24} placeholder="e.g. Liverpool (optional)" onChange={e => setS({ divTo: e.target.value || undefined })} />)}
       {s.style === "krk" ? F("Next flight line", <input value={s.next || ""} maxLength={40} placeholder="EZY 1872 MANCHESTER 10:55" onChange={e => setS({ next: e.target.value.toUpperCase(), nextPl: e.target.value.toUpperCase() })} />) : F(s.style === "lhr" ? "Message" : s.style === "lpa" ? "Message line" : "Wait message", <input value={s.msg || ""} maxLength={s.style === "lpa" ? 32 : 110} placeholder={s.style === "lhr" ? ST[s.st].msg : s.style === "lpa" ? "**** PIO PIO ****" : "Wait in Lounge"} onChange={e => setS({ msg: e.target.value || undefined })} />)}
       {s.style === "lpa" && F("Second flight (grey bar)", <input value={s.co || ""} maxLength={28} placeholder="IB 5427   BILBAO" onChange={e => setS({ co: e.target.value.toUpperCase() || undefined })} />)}
       {s.style === "krk" && F("Language", <div className="gp-seg sm">{([["enpl", "EN ⇄ PL"], ["en", "English"], ["pl", "Polski"]] as const).map(([k, l]) => <button key={k} className={s.lang === k ? "on" : ""} onClick={() => setS({ lang: k })}>{l}</button>)}</div>)}
@@ -253,8 +263,8 @@ export function GateStudio({ init }: { init?: GSpec }) {
 }
 
 // Board studio: user-built rows rendered by the real TerminalBoard themes (Kraków, split-flap, MAG, Heathrow, …).
-type BRow = { t: string; dest: string; al: string; num: string; gate: string; st: string; est?: string; via?: string };
-const BST = ["Scheduled", "Wait in lounge", "Go to gate", "Boarding", "Final call", "Gate closed", "Delayed", "Departed", "Cancelled", "Gate open", "New gate", "Gate displayed at", "Check-in"];
+type BRow = { t: string; dest: string; al: string; num: string; gate: string; st: string; est?: string; via?: string; div?: string };
+const BST = ["Scheduled", "Wait in lounge", "Go to gate", "Boarding", "Final call", "Gate closed", "Delayed", "Departed", "Cancelled", "Gate open", "New gate", "Gate displayed at", "Check-in", "Diverting", "Diverted"];
 export type BSpec = { name: string; theme: string; dir: string; anim: boolean; rows: BRow[]; sign?: boolean; dual?: boolean; foot?: string };
 export const BDEF: BSpec = { name: "My board", theme: "krk", dir: "dep", anim: true, rows: [
   { t: "07:50", dest: "Eilat", al: "FR", num: "FR2616", gate: "17", st: "Wait in lounge" }, { t: "08:15", dest: "Manchester", al: "U2", num: "EZY1872", gate: "18", st: "Scheduled" },
@@ -324,7 +334,7 @@ export function boardData(b: BSpec, step = 0) {
     const side = { scheduled: t, estimated: s === "Delayed" && r.est ? near(iso(r.est, tz), tm) : t, gate: r.gate || undefined };
     const ap = { iata: "", city: r.dest, tz }; const home = { iata: "XXX", city: b.name, tz };
     return { id: "c" + i + r.num, number: r.num, airline: { iata: r.al, name: AL_NAMES[r.al] || r.al }, origin: b.dir === "dep" ? home : ap, destination: b.dir === "dep" ? ap : home, dep: b.dir === "dep" ? side : {}, arr: b.dir === "arr" ? side : {},
-      ...(s === "Check-in" ? { remark: { txt: "Check-in", k: "" } } : s === "Departed" && r.est ? { remark: { txt: "Departed " + r.est, k: "dim" } } : s === "New gate" ? { remark: { txt: "New gate", k: "warn" } } : s === "Gate displayed at" ? { remark: { txt: "Gate displayed at" + (r.est ? " " + r.est : ""), k: "info" } } : {}), via: r.via || "",
+      ...(s === "Check-in" ? { remark: { txt: "Check-in", k: "" } } : s === "Departed" && r.est ? { remark: { txt: "Departed " + r.est, k: "dim" } } : s === "New gate" ? { remark: { txt: "New gate", k: "warn" } } : s === "Gate displayed at" ? { remark: { txt: "Gate displayed at" + (r.est ? " " + r.est : ""), k: "info" } } : s === "Diverting" || s === "Diverted" ? { remark: { txt: s + (r.div?.trim() ? " to " + r.div.trim() : ""), k: "div dvx" } } : {}), via: r.via || "",
       statusText: s === "Scheduled" ? "" : s, status: s === "Cancelled" ? "cancelled" : s === "Departed" ? (b.dir === "dep" ? "departed" : "landed") : s === "Delayed" ? "delayed" : "scheduled", localName: r.dest.toUpperCase() }; });
   return { airport: { name: b.name, tz, country: "" }, flights, source: "Made in Skyline Games", ...(b.foot != null ? { footer: b.foot } : {}) };
 }
@@ -377,6 +387,7 @@ export function BoardStudio() {
       <input value={r.gate} aria-label="Gate" maxLength={4} placeholder={b.dir === "dep" ? "Gate" : "Belt"} onChange={e => setRow(i, { gate: e.target.value.toUpperCase() })} />
       <select value={r.st} onChange={e => setRow(i, { st: e.target.value })} aria-label="Status">{BST.map(k => <option key={k}>{k}</option>)}</select>
       {(r.st === "Delayed" || r.st === "Gate displayed at") && <input type="time" value={r.est || ""} onChange={e => setRow(i, { est: e.target.value })} aria-label="New time" />}
+      {(r.st === "Diverting" || r.st === "Diverted") && <input value={r.div || ""} maxLength={24} placeholder="Diverted to…" onChange={e => setRow(i, { div: e.target.value })} aria-label="Diverted to" />}
       <button className="bs-del" aria-label="Remove row" onClick={() => setB({ rows: b.rows.filter((_: any, k: number) => k !== i) })}>✕</button></div>)}
       <button className="gp-btn" onClick={() => setB({ rows: [...b.rows, { t: "12:00", dest: "Paris", al: "AF", num: "AF1669", gate: "", st: "Scheduled" }].slice(0, 30) })}>+ Add row</button></div>
     {saved.length > 0 && <><h3 className="gsx-h">Saved boards</h3><div className="gsx-saved">{saved.map(x => <button key={x.name} onClick={() => setB0(x)}>{x.name}<small>{THEMES[x.theme]?.name || x.theme}</small></button>)}</div></>}

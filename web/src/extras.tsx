@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AirlineTile } from "./brand";
 import { getPrefs } from "./more";
+import { divLabel } from "./divert";
 import { api, best, delay, dist, dur, estDurMin, fmtT, fmtD, lateLabel, lateColor, today, type Flight } from "./lib";
 
 // ---------- Web Push ----------
@@ -103,7 +104,7 @@ export function SharedView({ id }: { id: string }) {
   return <div className="share"><div className="shbrand"><img src="/icon-192.png" /><b>Skyline</b><span>Live flight{s.by ? ` shared by ${s.by}` : ""}{s.x ? ` · link expires ${new Date(s.x * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}</span></div>
     <div className="shcard">
       <div className="row between"><div className="row g10"><AirlineTile a={f?.airline || { iata: s.n.slice(0, 2) }} mode="colour" style={{ width: 82, height: 34 }} /><div><b className="shnum">{s.n}</b><div className="muted sm">{f?.airline?.name || ""} · {fmtD(s.d, { weekday: "short", day: "numeric", month: "short" })}</div></div></div>
-        <span className="shstat" style={{ background: f?.status === "cancelled" ? "var(--red)" : lv ? "var(--blue)" : lateColor(da ?? dd) }}>{f ? f.status === "cancelled" ? "Cancelled" : lv && f.status !== "landed" ? "In the air" : f.statusText || lateLabel(da ?? dd) || "Scheduled" : err ? "Unavailable" : "Loading…"}</span></div>
+        <span className="shstat" style={{ background: f?.status === "cancelled" ? "var(--red)" : lv ? "var(--blue)" : lateColor(da ?? dd) }}>{f ? f.status === "cancelled" ? "Cancelled" : divLabel(f, "dep") ? divLabel(f, "dep") : lv && f.status !== "landed" ? "In the air" : f.statusText || lateLabel(da ?? dd) || "Scheduled" : err ? "Unavailable" : "Loading…"}</span></div>
       <div className="shroute"><div><b>{f?.origin?.iata || s.o}</b><small>{f?.origin?.city}</small><span>{fmtT(best(f?.dep || {}), f?.origin?.tz)}</span>{dd != null && Math.abs(dd) >= 5 && <em style={{ color: lateColor(dd) }}>{lateLabel(dd)}</em>}</div>
         <div className="shline"><i style={{ left: `${f?.status === "landed" ? 100 : lv ? 50 : 0}%` }}>✈</i></div>
         <div className="r"><b>{f?.destination?.iata || s.t}</b><small>{f?.destination?.city}</small><span>{fmtT(best(f?.arr || {}), f?.destination?.tz)}</span>{da != null && Math.abs(da) >= 5 && <em style={{ color: lateColor(da) }}>{lateLabel(da)}</em>}</div></div>

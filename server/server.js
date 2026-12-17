@@ -152,22 +152,41 @@ const DE_ST = { "Geplant": "Scheduled", "Gestartet": "Departed", "Check-In": "Ch
 const DIV_CITY = { KATOWICE: "KTW", KATOWIC: "KTW", PYRZOWICE: "KTW", OSTRAVA: "OSR", OSTRAWA: "OSR", OSTRAWY: "OSR", OSTRAWIE: "OSR", RZESZOW: "RZE", RZESZOWA: "RZE", JASIONKA: "RZE", WARSAW: "WAW", WARSZAWA: "WAW", WARSZAWY: "WAW", MODLIN: "WMI", WROCLAW: "WRO", WROCLAWIA: "WRO", POZNAN: "POZ", POZNANIA: "POZ", GDANSK: "GDN", GDANSKA: "GDN", LUBLIN: "LUB", LUBLINA: "LUB", LODZ: "LCJ", LODZI: "LCJ", BRATISLAVA: "BTS", BRATYSLAWA: "BTS", BRATYSLAWY: "BTS", VIENNA: "VIE", WIEN: "VIE", WIEDEN: "VIE", WIEDNIA: "VIE", BUDAPEST: "BUD", BUDAPESZT: "BUD", BUDAPESZTU: "BUD", PRAGUE: "PRG", PRAGA: "PRG", PRAGI: "PRG", PRAHA: "PRG", KOSICE: "KSC", KOSZYCE: "KSC", KOSZYC: "KSC", BRNO: "BRQ", KRAKOW: "KRK", KRAKOWA: "KRK", CRACOW: "KRK", BERLIN: "BER", BERLINA: "BER", MUNICH: "MUC", MUENCHEN: "MUC", MONACHIUM: "MUC", FRANKFURT: "FRA", LEIPZIG: "LEJ", DRESDEN: "DRS", NUREMBERG: "NUE", NUERNBERG: "NUE", STUTTGART: "STR", HAMBURG: "HAM", HANNOVER: "HAJ", COLOGNE: "CGN", KOELN: "CGN", DUSSELDORF: "DUS", DUESSELDORF: "DUS", MANCHESTER: "MAN", LIVERPOOL: "LPL", BIRMINGHAM: "BHX", "EAST MIDLANDS": "EMA", STANSTED: "STN", GATWICK: "LGW", HEATHROW: "LHR", LUTON: "LTN", LEEDS: "LBA", NEWCASTLE: "NCL", GLASGOW: "GLA", EDINBURGH: "EDI", BRISTOL: "BRS", DUBLIN: "DUB", SHANNON: "SNN", CORK: "ORK" };
 const dvNorm = x => (x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l").replace(/Ł/g, "L").toUpperCase().replace(/[^A-Z ]/g, " ").replace(/\s+/g, " ").trim();
 function parseDivert(dir, ...texts) {
+  let bare = null;
   for (const raw of texts) { const t = dvNorm(raw); if (!t) continue; let m, kind = null;
-    if ((m = t.match(/\b(?:DIVERTED|DIVERTING|DIVERSION)\s+(?:TO\s+)?(.+)$/)) || (m = t.match(/\bPRZEKIEROWANY\s+(?:DO|NA)\s+(.+)$/)) || (m = t.match(/\bUMGELEITET\s+NACH\s+(.+)$/))) kind = "diverted";
+    if ((m = t.match(/\b(?:DIVERTED|DIVERTING|DIVERSION)\s+(?:TO\s+)?(.+)$/)) || (m = t.match(/\bPRZEKIEROWAN\w*\s+(?:DO|NA)\s+(.+)$/)) || (m = t.match(/\bUMGELEITET\s+NACH\s+(.+)$/)) || (m = t.match(/\bDESVIADO\s+A\s+(.+)$/)) || (m = t.match(/\bD(?:E|\u00c9)ROUT\w*\s+(?:VERS|SUR)\s+(.+)$/))) kind = "diverted";
     else if (dir === "dep" && ((m = t.match(/\bDEPART(?:URE|S|ING)?\s+FROM\s+(.+)$/)) || (m = t.match(/\bODLOT\s+Z\s+(.+)$/)) || (m = t.match(/\bABFLUG\s+(?:AB|VON)\s+(.+)$/)))) kind = "alt_departure";
     else if (dir === "arr" && ((m = t.match(/\bARRIV(?:AL|ES|ING)\s+(?:AT|TO|IN)\s+(.+)$/)) || (m = t.match(/\bPRZYLOT\s+(?:DO|NA)\s+(.+)$/)))) kind = "alt_arrival";
-    if (!kind) continue; const place = m[1].trim(); if (!place) continue;
+    if (!kind) { // "Diverted" / "Diverting" with no destination named: still a diversion, but never guess where
+      if (!bare && /\b(?:DIVERTED|DIVERTING|DIVERSION|PRZEKIEROWAN\w*|UMGELEITET|DESVIADO)\b/.test(t)) bare = { kind: "diverted", city: "", tense: /\bDIVERTING\b/.test(t) ? "ing" : "ed", text: raw };
+      continue; }
+    let place = m[1].trim();
+    // trailing notes the feed may add after the place: "LIVERPOOL AT 14 20", "MANCHESTER DUE TO WEATHER", "LPL AND ..."
+    place = place.replace(/\s+(?:AT|DUE|BECAUSE|OWING|AFTER|AND|PLEASE|CONTACT|\d)\b.*$/, "").replace(/\s+(?:AIRPORT|LOTNISKO|FLUGHAFEN)$/, "").trim();
+    if (kind === "diverted" && (!place || /^(?:TO|DUE|BECAUSE|PLEASE|CONTACT|OWING|AFTER)\b/.test(place))) { bare ||= { kind: "diverted", city: "", tense: /\bDIVERTING\b/.test(t) ? "ing" : "ed", text: raw }; continue; }
+    if (!place) continue;
     const iata = /^[A-Z]{3}$/.test(place) && AP[place] ? place : DIV_CITY[place] || DIV_CITY[place.split(" ")[0]] || (typeof PLACE !== "undefined" && PLACE[place.toLowerCase()]) || null;
     const ap = iata && AP[iata]; const city = ap?.city || place.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
-    return { kind, city, iata: iata || undefined, text: raw }; }
-  return null; }
+    return { kind, city, iata: iata || undefined, tense: kind === "diverted" ? (/\bDIVERTING\b/.test(t) ? "ing" : "ed") : undefined, text: raw }; }
+  return bare; }
+// Structured diversion for every board row (incl. feeds that don't go through mkFlight, e.g. MAG). Reads only the feed's own
+// status / remark text; a diversion with no named place stays "Diverted" / "Diverting" with no destination.
+function divertFields(dv) { const where = dv.city ? dv.city + (dv.iata ? ` (${dv.iata})` : "") : "";
+  dv.label = dv.kind === "diverted" ? (dv.tense === "ing" ? "Diverting" : "Diverted") + (where ? " to " + where : "") : dv.kind === "alt_departure" ? "Departing from " + where : "Arriving at " + where; return dv; }
+function markDivert(f, dir) {
+  if (!f || f.liveOnly) return f;
+  if (f.divert) { if (f.divert.kind === "diverted" && !f.divert.tense) f = { ...f, divert: divertFields({ ...f.divert, tense: /\bdiverting\b/i.test(f.divert.text || "") ? "ing" : "ed" }) }; return f; }
+  const dv = parseDivert(dir, f.remarksRaw, f.statusText, f.remarksLocal);
+  if (!dv) return f;
+  divertFields(dv); const o = { ...f, divert: dv };
+  if (dv.kind === "diverted") { o.status = "diverted"; o.statusText = dv.label; if (dv.iata && !o.diverted) o.diverted = airportOut(AP[dv.iata]) || { iata: dv.iata, city: dv.city }; }
+  return o; }
 const mkFlight = (apt, dir, otherIata, otherName, num, alCode, alName, t, statusText, status, source, extra = {}) => {
   // Feeds such as Kraków print ICAO-prefixed numbers (EZS1284, EZY2938, EJU4670). Taking the first two letters ("EZ", "EJ") picked
   // unrelated carriers (Sun-Air / Evergreen, New England Airlines) and their logos, so resolve a 3-letter ICAO prefix first.
   if (/^[A-Z]{3}\d/.test(num || "") && AL_ICAO[num.slice(0, 3)]?.iata && (!alCode || alCode === num.slice(0, 2))) alCode = AL_ICAO[num.slice(0, 3)].iata;
   statusText = DE_ST[statusText] || statusText;
-  { const dv = parseDivert(dir, extra.remarksRaw, statusText, extra.remarksLocal); if (dv) { const where = dv.city + (dv.iata ? ` (${dv.iata})` : "");
-      dv.label = dv.kind === "diverted" ? "Diverted to " + where : dv.kind === "alt_departure" ? "Departing from " + where : "Arriving at " + where; statusText = dv.label; extra = { ...extra, divert: dv };
+  { const dv = parseDivert(dir, extra.remarksRaw, statusText, extra.remarksLocal); if (dv) { divertFields(dv); if (dv.kind !== "alt_departure" && dv.kind !== "alt_arrival" || dv.city) statusText = dv.kind === "diverted" && !dv.city ? statusText : dv.label; extra = { ...extra, divert: dv };
       if (dv.kind === "diverted") { status = "diverted"; if (dv.iata) extra.diverted = airportOut(AP[dv.iata]) || { iata: dv.iata, city: dv.city }; }
       else if (status !== "cancelled" && status === "departed" && !t.act) status = "scheduled"; } } // "DEPARTURE FROM X" is not "departed"
   const here = AP[apt], there = AP[otherIata] || { iata: otherIata, name: feedPlace(otherName), city: feedPlace(otherName) };
@@ -809,8 +828,8 @@ async function dayMerge(apt, dir, ymd, list) { if (ymd > todayLondon()) return l
   const kept = [...e.rows.entries()].filter(([rk]) => !live.has(rk)).map(([, r]) => ({ ...r, kept: true }));
   return kept.length ? list.concat(kept).sort((a, b) => ((a.dep?.scheduled || a.arr?.scheduled || "") < (b.dep?.scheduled || b.arr?.scheduled || "") ? -1 : 1)) : list; }
 const officialBoard = async (apt, dir, ymd) => { let L; try { L = oooiMark(apt, dir, await OFFICIAL[apt].fn(apt, dir, ymd)); }
-  catch (e) { const s = ymd <= todayLondon() ? await dayLoad(apt, dir, ymd) : null; if (s?.rows.size) return [...s.rows.values()].map(r => ({ ...r, kept: true })); throw e; }
-  return dayMerge(apt, dir, ymd, L); };
+  catch (e) { const s = ymd <= todayLondon() ? await dayLoad(apt, dir, ymd) : null; if (s?.rows.size) return [...s.rows.values()].map(r => markDivert({ ...r, kept: true }, dir)); throw e; }
+  return (await dayMerge(apt, dir, ymd, L)).map(f => markDivert(f, dir)); };
 
 // ---------- AeroDataBox (optional key, RapidAPI) ----------
 const ADB = process.env.ADB_BASE || "https://aerodatabox.p.rapidapi.com"; // ADB_BASE only for local mock tests
@@ -1441,7 +1460,7 @@ const hmL = (t, tz) => t ? new Date(t).toLocaleTimeString("en-GB", { hour: "2-di
 // Messages are { kind, text }. Departed/landed only with evidence (see evidence.js); delays from estimates say "estimated".
 function diff(a, b, f) { const m = []; if (!a) return m; const P = (kind, text) => m.push({ kind, text });
   if (b.status === "cancelled" && a.status !== "cancelled") P("cancel", "❌ Cancelled");
-  if (b.status === "diverted" && a.status !== "diverted") P("status", "↪️ Diverted");
+  if (b.status === "diverted" && a.status !== "diverted") P("status", "↪️ " + (b.divert?.kind === "diverted" && b.divert.label ? b.divert.label : "Diverted"));
   if (b.gate && b.gate !== a.gate) P("gate", `🚪 Gate ${a.gate ? a.gate + " → " : ""}${b.gate}`);
   if (b.term && a.term && b.term !== a.term) P("gate", `🏢 Terminal ${a.term} → ${b.term}`);
   const est = b.dlyAct ? "" : " (estimated)";

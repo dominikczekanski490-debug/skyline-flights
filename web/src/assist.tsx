@@ -2,6 +2,7 @@ import { PinApt, MetarDash, AroundApt } from "./v54";
 import { Timeline } from "./v55";
 // v19 Stage B: assistant feed, NL search, compensation, share image, Today card, airport guide. All built on real signals; estimates are labelled "Skyline estimate".
 import { useEffect, useMemo, useState, type ReactElement } from "react";
+import { divLabel } from "./divert";
 import { api, best, delay, dist, dur, fmtT, fmtD, today, withEstArr, ics, download, type Flight } from "./lib";
 import { leavePlan, phaseOf } from "./big";
 import { localNotify } from "./extras";
@@ -102,7 +103,7 @@ export function NLSearch({ open }: { open: (f: any) => void }) {
     {p && <div className="nls-p">{[p.dir === "arr" ? "Arrivals" : "Departures", p.from && "from " + p.from.label, p.to && "to " + p.to.label, p.day === 1 ? "tomorrow" : p.day === -1 ? "yesterday" : "today", p.winLabel, p.airline?.name].filter(Boolean).map((x: string) => <span key={x} className="pill">{x}</span>)}</div>}
     {r && <div className="faint xs mt8">{r.total != null ? `${r.total} real flight${r.total === 1 ? "" : "s"} on the ${r.board} board${r.date ? " for " + fmtD(r.date, { weekday: "short", day: "numeric", month: "short" }) : ""}. ` : ""}{[...(p?.notes || []), r.note].filter(Boolean).join(" ")}</div>}
     {(r?.flights || []).slice(0, 12).map((f: any) => { const o = p?.dir === "arr" ? f.origin : f.destination; const tt = p?.dir === "arr" ? f.arr : f.dep;
-      return <div key={f.id} className="row between ckrow press" onClick={() => open(f)}><span><b>{fmtT(tt.scheduled, p?.dir === "arr" ? f.destination?.tz : f.origin?.tz)}</b> {o?.city || o?.name || o?.iata} <span className="faint sm">{o?.iata}</span></span><span className="faint sm">{f.number} · {f.statusText || "Scheduled"}</span></div>; })}
+      return <div key={f.id} className="row between ckrow press" onClick={() => open(f)}><span><b>{fmtT(tt.scheduled, p?.dir === "arr" ? f.destination?.tz : f.origin?.tz)}</b> {o?.city || o?.name || o?.iata} <span className="faint sm">{o?.iata}</span></span><span className="faint sm">{f.number} · {divLabel(f, p?.dir === "arr" ? "arr" : "dep") || f.statusText || "Scheduled"}</span></div>; })}
   </div>;
 }
 

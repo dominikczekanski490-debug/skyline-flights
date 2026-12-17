@@ -4,6 +4,7 @@ import { PredictCard } from "./predict";
 // Day-of features: next-flight live card, "is my plane here", flight facts, global search, airport (day-of) mode.
 import { useEffect, useState } from "react";
 import { EtaLine } from "./eta";
+import { divLabel } from "./divert";
 import { api, fmtT, best, delay, dur, dist, estDurMin, lateLabel, lateColor, today, withEstArr, wxIcon, liveOf, statusOf, type Flight } from "./lib";
 import { I } from "./ui";
 
@@ -33,7 +34,7 @@ export function NextHero({ f, open, dayof, noMode }: { f: Flight; open: () => vo
   return <div className={"h16 rise " + ph} onClick={open}>
     {photo?.src && <img className="h16-bg" src={photo.src} alt="" loading="eager" decoding="async" referrerPolicy="no-referrer" />}<div className="h16-shade" />
     <div className="h16-in">
-      <div className="row between"><div className="row g8"><AirlineTile a={f.airline} className="card-tile h16-logo" mode="colour" /><span className="h16-k">Next flight · {f.number}</span></div><span className={"h16-pill " + S.cls}>{ph === "pre" ? (lateLabel(dd) || "On time") : S.label}</span></div>
+      <div className="row between"><div className="row g8"><AirlineTile a={f.airline} className="card-tile h16-logo" mode="colour" /><span className="h16-k">Next flight · {f.number}</span></div><span className={"h16-pill " + S.cls}>{divLabel(f, "dep") || (ph === "pre" ? (lateLabel(dd) || "On time") : S.label)}</span></div>
       <div className="h16-big">{big}</div>
       <div className="h16-route"><div><b>{f.origin?.iata}</b><span>{f.origin?.city}</span></div>
         <svg viewBox="0 0 300 52" className="h16-arc" aria-hidden><path d="M8 46 Q150 2 292 46" className="a0" /><path d="M8 46 Q150 2 292 46" className="a1" pathLength={1} strokeDasharray={`${prog} 1`} />
@@ -99,7 +100,7 @@ export function DayOf({ f, push, x }: { f: Flight; push: (o: any) => void; x: an
     <div className="card"><h3>Today's plan</h3>{steps.map(([l, t, n]) => { const past = t != null && t < Date.now(); return <div key={l} className={"dstep " + (past ? "past" : "")}><i /><div className="grow"><b>{l}</b><div className="faint sm">{n}</div></div><b>{t ? fmtT(new Date(t).toISOString(), tz) : "—"}</b></div>; })}
       {!steps.length && <div className="faint sm">No scheduled time yet.</div>}<div className="faint sm mt8">Estimates. Always follow your airline's times.</div></div>
     <div className="card"><h3>At {o?.iata} right now</h3>
-      <div className="kvg"><div><label>Board status</label><b>{mine?.statusText || (bd ? "Not on today's board" : "Loading…")}</b></div><div><label>Terminal / Gate</label><b>{(mine?.dep?.terminal || f.dep.terminal || "—") + " / " + (mine?.dep?.gate || f.dep.gate || "—")}</b></div>
+      <div className="kvg"><div><label>Board status</label><b>{(mine && divLabel(mine, "dep")) || mine?.statusText || (bd ? "Not on today's board" : "Loading…")}</b></div><div><label>Terminal / Gate</label><b>{(mine?.dep?.terminal || f.dep.terminal || "—") + " / " + (mine?.dep?.gate || f.dep.gate || "—")}</b></div>
         <div><label>Security queue</label><b>{!sec ? "Loading…" : sec.available ? sec.queues.filter((q: any) => q.kind === "Departures").map((q: any) => `${q.terminal} ${q.text}`).join(" · ") || "—" : "No live data for " + o?.iata}</b></div><div><label>Weather</label><b>{cw(wx[0])}</b></div></div>
       <div className="row g8 mt8 wrap"><button className="chip blue" onClick={() => push({ t: "board", iata: o?.iata })}>{o?.iata} departures board</button><button className="chip" onClick={() => push({ t: "flight", f })}>Full flight details</button></div></div>
     <PlaneHere f={f} hex={(f as any).live?.hex || f.aircraft?.hex} reg={f.aircraft?.reg} />

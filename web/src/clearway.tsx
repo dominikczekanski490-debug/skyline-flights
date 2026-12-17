@@ -7,6 +7,7 @@ import "./clearway.css";
 import { fmtT, best, delay, dur, estDurMin, withEstArr, type Flight } from "./lib";
 import { airlineName, hasLogo, BRAND } from "./brand";
 import { status as boardStatus } from "./terminal";
+import { divOf, divLabel } from "./divert";
 
 export const CW = "clearway";
 const isCw = () => typeof document !== "undefined" && document.documentElement.dataset.skin === CW;
@@ -75,6 +76,9 @@ export function pill(f: any, dir: string): { t: string; k: "red" | "green" | "am
   const b = boardStatus(f, dir); const t: any = dir === "dep" ? f.dep : f.arr; const tz = dir === "dep" ? f.origin?.tz : f.destination?.tz;
   const gate = (b.txt.match(/Gate ([A-Z]?\d+[A-Z]?)/)?.[1]) || t?.gate || ""; const x = b.txt.toLowerCase();
   if (/cancel/.test(x)) return { t: "Cancelled", k: "cx" };
+  { const dv = f.liveOnly ? null : divOf(f, dir); // diversion: red box like Final Call, with where it is diverted to
+    if (dv?.kind === "diverted") return { t: divLabel(f, dir)!, k: "red" };
+    if (dv) return { t: divLabel(f, dir)!, k: "amber" }; }
   if (/divert|departing from|arriving at/.test(x)) return { t: b.txt, k: "amber" };
   if (/final call|flight closing/.test(x)) return { t: ("Final Call " + gate).trim(), k: "red" };
   if (/gate closed/.test(x)) return { t: "Gate Closed", k: "red" };

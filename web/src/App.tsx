@@ -56,6 +56,7 @@ import MapView, { MAP_STYLES } from "./MapView";
 import { Sheet, RoundBtn, I, Badge } from "./ui";
 import { api, today, dist, fmtT, fmtD, best, delay, dur, lateLabel, lateColor, withEstArr, load, save, ics, download, wxIcon, tzOffset, estDurMin, type Flight, type Ap } from "./lib";
 import { liveOf, statusOf } from "./lib";
+import { divLabel, isDiverted } from "./divert";
 import { AirlineTile } from "./brand";
 import { EtaLine, etaOf } from "./eta";
 import { GreekBoard, FRAPORT_GR } from "./v41gr";
@@ -158,7 +159,7 @@ function FlightCard({ f, onClick, pred }: { f: Flight; onClick: () => void; pred
   const dm = estDurMin(f.origin, f.destination) || 0; const st = best(f.dep) ? (Date.now() - +new Date(best(f.dep)!)) / 60000 : -1;
   const lv = liveOf(f); const S = statusOf(f, lv);
   const prog = f.status === "landed" ? 100 : lv?.progress != null ? lv.progress : ["departed", "enroute"].includes(f.status || "") && st > 0 ? Math.min(95, (st / Math.max(dm, 1)) * 100) : 0;
-  const sTxt = S.label, sCls = S.cls;
+  const sTxt = divLabel(f, "dep") || S.label, sCls = isDiverted(f) ? "bad" : S.cls;
   return <div className="card fcard rise press" onClick={onClick}>
     <div className="row between"><div className="row g12"><Logo a={f.airline} s={36} /><div><div className="fnum">{f.number}<span> • {fmtD(f.date, { weekday: "short", day: "numeric", month: "short" })}{f.friend && ` • ${f.friend}`}</span></div><div className="froute">{f.origin?.city || f.origin?.iata} → {f.destination?.city || f.destination?.iata}</div></div></div>
       <span className={"spill " + sCls}><i />{sTxt}</span></div>
@@ -380,7 +381,7 @@ function FlightDetail({ f, upd, setFlights, flights, close, push, live }: any) {
   const [fresh, setFresh] = useState<any>(null);
   const fpoll = usePoll(() => f.example || f.manual ? undefined : api(`/flight/${f.number}?date=${f.date}`).then(r => r.flight && setFresh(r.flight)).catch(() => {}), [f.id], TRACK_MS);
   const until = best(f.dep) ? (+new Date(best(f.dep)!) - Date.now()) / 60000 : 0;
-  const banner = (f as any).divert ? [(f as any).divert.label || f.statusText, "amber"] : f.status === "cancelled" ? ["Cancelled", "red"] : f.status === "landed" ? [`Arrived ${da != null ? lateLabel(da) : ""}`, da && da > 14 ? "red" : "green"] : f.status === "enroute" ? [`En route${lv?.eta ? ", ETA " + fmtT(lv.eta, f.destination?.tz) : ""}`, "blue"] : f.status === "departed" || (f.dep as any).actualKind === "offblock" ? (() => { const S = statusOf(f, lv); const D: any = f.dep; return /Taxiing|Pushback/.test(S.label) ? [`${S.label} · left gate ${fmtT(D.actual, f.origin?.tz)}`, "blue"] : [S.label + " " + (D.takeoff ? fmtT(D.takeoff, f.origin?.tz) : D.actualKind === "offblock" ? "" : D.actual ? fmtT(D.actual, f.origin?.tz) : ""), "blue"]; })() : until > 0 ? [`Gate Departure in ${dur(until)}`, dd && dd > 14 ? "red" : "green"] : [f.statusText || "Scheduled", "green"];
+  const banner = divLabel(f, "dep") ? [divLabel(f, "dep"), isDiverted(f) ? "red" : "amber"] : f.status === "cancelled" ? ["Cancelled", "red"] : f.status === "landed" ? [`Arrived ${da != null ? lateLabel(da) : ""}`, da && da > 14 ? "red" : "green"] : f.status === "enroute" ? [`En route${lv?.eta ? ", ETA " + fmtT(lv.eta, f.destination?.tz) : ""}`, "blue"] : f.status === "departed" || (f.dep as any).actualKind === "offblock" ? (() => { const S = statusOf(f, lv); const D: any = f.dep; return /Taxiing|Pushback/.test(S.label) ? [`${S.label} · left gate ${fmtT(D.actual, f.origin?.tz)}`, "blue"] : [S.label + " " + (D.takeoff ? fmtT(D.takeoff, f.origin?.tz) : D.actualKind === "offblock" ? "" : D.actual ? fmtT(D.actual, f.origin?.tz) : ""), "blue"]; })() : until > 0 ? [`Gate Departure in ${dur(until)}`, dd && dd > 14 ? "red" : "green"] : [f.statusText || "Scheduled", "green"];
   const tz = tzOffset(f.destination?.tz) - tzOffset(f.origin?.tz);
 
   const h = flights.filter((x: Flight) => x.origin?.iata === f.origin?.iata && x.destination?.iata === f.destination?.iata && !x.friend);
@@ -392,7 +393,7 @@ function FlightDetail({ f, upd, setFlights, flights, close, push, live }: any) {
     {!f.example && <div className="px"><AircraftCard f={f} hex={hex} reg={reg} /></div>}
     <div className="px"><FindMyPlane f={f} reg={reg} hex={hex} type={ac?.icaoType || lv?.type || ac?.type || f.aircraft?.model} flights={flights} inb={inb} rs={rs} /><div className="faint xs mt8">{PLANE_CREDITS}</div></div>
     <TimeBlock dir="dep" a={f.origin} t={f.dep} d={dd} badge={<Badge icon={Ic.gate} v={f.dep.gate} k={f.dep.terminal && `Terminal ${f.dep.terminal}`} />} />
-    {f.diverted && <div className="divert">⑂ DIVERTED TO {f.diverted.iata}<span>Search for Recovery Flight ›</span></div>}
+    {f.diverted && <div className="divert">⑂ {(divLabel(f, "dep") || "Diverted").toUpperCase()}<span>Search for Recovery Flight ›</span></div>}
     {f.divert && f.divert.kind !== "diverted" && <div className="divalt">⑂ {f.divert.label || (f.divert.kind === "alt_departure" ? "Departing from " : "Arriving at ") + f.divert.city}<div className="sm" style={{ fontWeight: 400, opacity: .85 }}>Airport remark: “{f.divert.text}”</div></div>}
     {f.divert?.kind === "diverted" && <div className="divalt">Airport remark: “{f.divert.text}”{f.divert.city && !f.divert.iata ? ` · ${f.divert.city}` : ""}</div>}
     <div className="sep"><span><i className="sk-ii">{Ic.clock}</i> {dur(estDurMin(f.origin, f.destination))} • {dist(f.origin, f.destination).toLocaleString()} mi</span></div>
@@ -475,7 +476,7 @@ function BoardRow({ f, dir, onClick }: { f: any; dir: string; onClick: () => voi
   return <div className="brow2 press" onClick={onClick}>
     <div className="b2t"><b className={late ? "lt" : ""}>{fmtT(late ? t.actual || t.estimated : t.scheduled, tz)}</b>{late && <s>{fmtT(t.scheduled, tz)}</s>}</div>
     <div className="b2logo"><Logo a={f.airline} s={18} /></div>
-    <div className="grow b2m"><div className="b2c">{a?.city || a?.name || a?.iata}<span className="b2i">{a?.iata}</span></div>
+    <div className={"grow b2m" + (/div/.test(bs.k) ? " b2div" : "")}><div className="b2c">{a?.city || a?.name || a?.iata}<span className="b2i">{a?.iata}</span></div>
       <div className="b2s"><span className={"b2chip " + chipK}>{bs.txt}</span>{d != null && d >= 5 && !/cancel/i.test(bs.txt) && <span className="b2chip delay">+{d}m</span>}{f.pred && f.pred.d >= 10 && f.status !== "cancelled" && <span className="aibadge sm" onClick={e => { e.stopPropagation(); (window as any).__why?.(f); }}>AI +{f.pred.d}m</span>}{(() => { if (f.status === "cancelled" || (dir === "arr" && t.actual)) return null; const e = etaOf(f); if (!e || (dir === "arr" && e.kind === "official" && e.src === "Scheduled")) return null;
         return <span className={"b2chip eta k-" + e.kind} title={e.src}>{dir === "dep" ? "Arr " : ""}{e.kind === "actual" ? "landed " : ""}{fmtT(e.t, f.destination?.tz)}{e.kind === "adsb" || e.kind === "skyline" ? " est." : ""}</span>; })()}</div></div>
     <div className="b2r"><b>{f.number.replace(/^([A-Z0-9]{2})(?=\d)/, "$1 ")}</b><div className="b2p">{pills.map(x => <span key={x}>{x}</span>)}</div></div></div>;
