@@ -750,3 +750,28 @@ html,body{overflow-x:hidden;overscroll-behavior-x:none}
 /* v47: a long diversion chip ("Diverting to Liverpool (LPL)") may wrap instead of running over the flight number / gate */
 .brow2 .b2m.b2div{flex:1 1 auto}
 .b2chip.div{white-space:normal;line-height:1.25;display:inline-block;max-width:100%}
+
+/* v48: Manchester departures board matched to the user's photo - amber banner, dark navy alternating rows, yellow destinations & gates, red/green remarks */
+.tb-mag{background:#0a0c12}
+.tb-mag .tb-stage{background:#0a0c12}
+.tb-mag .tb-top{background:#f5c518;padding:6px 14px}
+.tb-mag .tb-title b{color:#1a1400;font-weight:700}
+.tb-mag .tb-ap,.tb-mag .tb-sec{color:#2a2200}
+.tb-mag .tb-head{background:#0a0c12;color:#fff;font-weight:700}
+.tb-mag .tb-row{background:#1b2238}
+.tb-mag .tb-row.alt{background:#0c0f17}
+.tb-mag .c-time{color:#fff;font-weight:800}
+.tb-mag .c-dest{color:#f2c230;font-weight:700}
+.tb-mag .c-fl{color:#fff}
+.tb-mag .c-gate{color:#f2c230;font-weight:800}
+.tb-mag .tb-st,.tb-mag .tb-st.bad,.tb-mag .tb-st.ok,.tb-mag .tb-st.warn,.tb-mag .tb-st.dim,.tb-mag .tb-st.div{color:#fff!important;background:none!important;font-weight:600}
+.tb-mag .tb-st.mag-red,.tb-mag .tb-st.dvx{color:#ff2a1f!important;background:none!important;font-weight:800;border-radius:0}
+.tb-mag .tb-st.mag-green{color:#2ee62e!important;font-weight:800}
+.tb-mag .tb-st.blink{animation:none}
+.tb-mag .c-dest,.tb-mag .c-st{min-width:0}
+.tb-mag .tb-mq{display:block;overflow:hidden;width:100%;min-width:0}
+.tb-mag .tb-mq-i{display:inline-block;white-space:nowrap}
+.tb-mag .tb-mq-i.run{animation:magmq 9s ease-in-out infinite alternate}
+@keyframes magmq{0%,12%{transform:translateX(0)}88%,100%{transform:translateX(calc(-1 * var(--d,0px)))}}
+.tb-mag .tb-bclock{font-size:20px;color:#fff;font-weight:700;margin-right:14px}
+.tb-mag .tb-foot{background:#0a0c12;color:#9aa1b1}

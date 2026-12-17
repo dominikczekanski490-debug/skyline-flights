@@ -11,7 +11,7 @@ import { divOf, divLabel } from "./divert";
 type Col = "time" | "dest" | "fl" | "logo" | "tag" | "gate" | "term" | "st" | "icon" | "est" | "tile" | "via";
 type Th = { headsShort?: Partial<Record<Col, string>>; headsArr?: Partial<Record<Col, string>>; name: string; cls: string; caps?: boolean; iata?: boolean; local?: boolean; tr?: Record<string, string>; cols: Col[]; title: (dir: string) => [string, string]; panels?: number; clock: "top" | "bottom" | "box"; heads?: Partial<Record<Col, string>>; logoMark?: boolean; gbox?: boolean; w?: Partial<Record<Col, string>>; nogs?: boolean; secs?: boolean; spc?: boolean; foot?: string; /** Second language the board alternates to every 8 s (title + column heads). */ alt?: { title: (dir: string) => [string, string]; heads: Partial<Record<Col, string>>; headsArr?: Partial<Record<Col, string>> } };
 export const THEMES: Record<string, Th> = {
-  mag: { name: "MAG (MAN/STN/EMA)", cls: "tb-mag", cols: ["tile", "time", "dest", "fl", "st", "gate"], clock: "bottom", title: d => [d === "dep" ? "Airside Departures" : "Arrivals", ""], heads: { tile: "", time: "Time", dest: "Destination", fl: "Flight", st: "Remark", gate: "Gate" } },
+  mag: { name: "MAG (MAN/STN/EMA)", cls: "tb-mag", cols: ["tile", "time", "dest", "fl", "st", "gate"], clock: "bottom", title: d => [d === "dep" ? "Departures" : "Arrivals", ""], heads: { tile: "", time: "Time", dest: "Destination", fl: "Flight", st: "Remark", gate: "Gate" } },
   ktw: { name: "Katowice", cls: "tb-ktw", logoMark: true, cols: ["time", "fl", "dest", "st", "gate"], clock: "top", title: d => [d === "dep" ? "DEPARTURES" : "ARRIVALS", ""], heads: { time: "TIME", fl: "FLIGHT", dest: "TO / VIA", st: "REMARKS", gate: "GATE" }, headsArr: { dest: "FROM / VIA", gate: "BELT" },
     alt: { title: d => [d === "dep" ? "ODLOTY" : "PRZYLOTY", ""], heads: { time: "CZAS", fl: "LOT", dest: "DO / PRZEZ", st: "UWAGI", gate: "WYJŚCIE" }, headsArr: { dest: "Z / PRZEZ", gate: "TAŚMA" } }, w: { time: "4.4em", fl: "10.5em", gate: "4em" } },
   lhr: { name: "Heathrow", cls: "tb-lhr", cols: ["time", "dest", "fl", "st"], panels: 2, clock: "box", title: d => [d === "dep" ? "Departures" : "Arrivals", ""] },
@@ -77,6 +77,22 @@ const EE_T = (c?: string) => c === "Greece" ? "fgr" : c === "Turkey" ? "tr" : c 
 export const eeTitle = (country: string | undefined, dir: string): [string, string] | null => { const t = country && EE_TITLE[country]; return t ? [dir === "dep" ? t[0] : t[1], dir === "dep" ? "Departures" : "Arrivals"] : null; };
 export const autoTheme = (iata: string, country?: string) => FGR.test(iata) ? "fgr" : iata === "LPA" ? "lpa" : iata === "MAD" ? "mad" : iata === "PMI" ? "pmi" : iata === "LIS" ? "lis" : iata === "OTP" ? "otp" : iata === "KRK" ? "krk" : iata === "KTW" ? "ktw" : iata === "MUC" ? "muc" : iata === "BER" ? "ber" : iata === "ZRH" || iata === "GVA" || iata === "BSL" ? "zrh" : iata === "VIE" ? "vie" : iata === "PRG" ? "prg" : iata === "WAW" ? "waw" : iata === "BUD" ? "bud" : iata === "CPH" ? "cph" : iata === "BRU" ? "bru" : iata === "KEF" ? "kef" : /^(ARN|GOT)$/.test(iata) ? "swedavia" : iata === "HEL" ? "finavia" :
   iata === "LGW" ? "lgw" : iata === "EDI" ? "edi" : /^(GLA|ABZ|SOU)$/.test(iata) ? "ags" : iata === "BHX" ? "bhx" : /^(DUB|ORK)$/.test(iata) ? "daa" : /^(BFS|BHD)$/.test(iata) ? "bel" : /^(JER|GCI|IOM|ACI)$/.test(iata) ? "isl" : UKREG.test(iata) ? "regional" : /^(MAN|STN|EMA)$/.test(iata) ? "mag" : iata === "LHR" ? "lhr" : iata === "FRA" ? "fra" : NORDIC.test(iata) ? "avinor" : /^(SYD|MEL|BNE)$/.test(iata) ? "syd" : iata === "AMS" ? "ams" : /^(CDG|ORY)$/.test(iata) ? "cdg" : BYC[country || ""] || EE_T(country) || "led";
+// v48: Manchester board - smooth horizontal scroll for text that is too long for its column.
+function Mq({ t, on }: { t: any; on: boolean }) {
+  const o = useRef<HTMLSpanElement>(null); const i = useRef<HTMLSpanElement>(null); const [d, setD] = useState(0);
+  useEffect(() => { if (!on) return; const m = () => { const a = o.current, b = i.current; setD(a && b ? Math.max(0, b.scrollWidth - a.clientWidth) : 0); }; m(); const ro = new ResizeObserver(m); if (o.current) ro.observe(o.current); return () => ro.disconnect(); }, [on, t]);
+  if (!on) return <>{t}</>;
+  return <span ref={o} className="tb-mq"><span ref={i} className={"tb-mq-i" + (d > 0 ? " run" : "")} style={{ ["--d" as any]: d + "px" }}>{t}</span></span>;
+}
+// v48: Manchester remark wording as on the airport's own board: "Go to Gate", "Final Call", "Estimating HH:MM" (gate lives in its own column).
+function magTxt(f: any, dir: string, st: any, tz0: string) {
+  let x = String(st.txt || "").replace(/\s*[·-]\s*(Gate|Zone)\s+\S+.*$/i, "").trim();
+  const t = dir === "dep" ? f.dep : f.arr; const tz = (dir === "dep" ? f.origin?.tz : f.destination?.tz) || tz0;
+  const m = x.match(/^(Delayed|Expected|New time|Departing at|Estimating)\s*(\d{1,2}:\d{2})?$/i);
+  if (m && !/divert/i.test(x)) { const tm = m[2] || (t?.estimated && t.estimated !== t.scheduled ? fmtT(t.estimated, tz) : ""); x = tm ? "Estimating " + tm : "Delayed"; }
+  x = x.replace(/^Go to gate/i, "Go to Gate").replace(/^Final call/i, "Final Call").replace(/^Wait in lounge/i, "Wait in Lounge");
+  return x;
+}
 const Tile = ({ a }: { a: any }) => <AirlineTile a={a} className="tb-tile" mode={BRAND[a?.iata] ? "white" : "colour"} />;
 const HEAD: Record<Col, string> = { tile: "", time: "Time", dest: "Destination", fl: "Flight", logo: "", tag: "Flight", gate: "Gate", term: "Term", st: "Remarks", icon: "", est: "Est", via: "Via" };
 const tagColor = (c = "") => { if (BRAND[c]) return BRAND[c]; let h = 0; for (const x of c) h = (h * 31 + x.charCodeAt(0)) % 360; return `hsl(${h} 45% 32%)`; };
@@ -170,11 +186,11 @@ export function TerminalBoard({ iata, dir: dir0, date, onClose, onDir, onOpen, c
   const rowH = th === "mag" ? 50 : 40; const per = Math.max(6, Math.min(30, Math.floor((stageH - (th === "mag" ? 150 : 110)) / rowH))); const pages = Math.max(1, Math.ceil(rows.length / (per * panels)));
   useEffect(() => { if (paused) return; const t = setInterval(() => setPage(p => (p + 1) % pages), 9000); return () => clearInterval(t); }, [paused, pages]);
   const pg = Math.min(page, pages - 1); void 0; const vis = rows.slice(pg * per, pg * per + per); const solari = th === "solari" || th === "ita";
-  const clock = new Date(now).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: th === "led" || THEMES[th]?.secs ? "2-digit" : undefined, timeZone: tz });
+  const clock = th === "mag" ? new Date(now).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: tz }) + ", " + new Date(now).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz }) : new Date(now).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: th === "led" || THEMES[th]?.secs ? "2-digit" : undefined, timeZone: tz });
   const [kiosk, setKiosk] = useState(false); const [shotMsg, setShotMsg] = useState("");
   useEffect(() => { if (!kiosk) return; const t = setInterval(() => { setDir0(v => { const n = v === "dep" ? "arr" : "dep"; onDir?.(n); return n; }); setPage(0); }, 30e3); return () => clearInterval(t); }, [kiosk]);
   const tt00x = THEMES[th]; const altOn = !!tt00x.alt && Math.floor(now / 8000) % 2 === 1;
-  const tt00: Th = altOn ? { ...tt00x, title: tt00x.alt!.title, heads: { ...tt00x.heads, ...tt00x.alt!.heads }, headsArr: { ...tt00x.headsArr, ...tt00x.alt!.headsArr } } : tt00x; const eT = th === "ee" ? eeTitle(d?.airport?.country, dir) : null; const tt0: Th = eT ? { ...tt00, title: () => eT } : tt00; const tt: Th = th === "mag" ? { ...tt0, title: d => [d === "dep" ? `${side} Departures` : "Arrivals", ""], heads: { ...tt0.heads, gate: dir === "arr" ? "Belt" : "Gate", dest: dir === "arr" ? "From" : "Destination" } } : th === "fgr" && dir === "arr" ? { ...tt0, heads: { ...tt0.heads, dest: "Από|From", gate: "Ιμάντας|Belt" } } : (th === "tr" || th === "cy" || th === "ee") && dir === "arr" ? { ...tt0, heads: { ...tt0.heads, dest: th === "tr" ? "Nereden From" : th === "cy" ? "Από From" : "From", gate: "Belt" } } : tt0;
+  const tt00: Th = altOn ? { ...tt00x, title: tt00x.alt!.title, heads: { ...tt00x.heads, ...tt00x.alt!.heads }, headsArr: { ...tt00x.headsArr, ...tt00x.alt!.headsArr } } : tt00x; const eT = th === "ee" ? eeTitle(d?.airport?.country, dir) : null; const tt0: Th = eT ? { ...tt00, title: () => eT } : tt00; const tt: Th = th === "mag" ? { ...tt0, title: d => [`${d === "dep" ? "Departures" : "Arrivals"} Page ${pg + 1}`, ""], heads: { ...tt0.heads, gate: dir === "arr" ? "Belt" : "Gate", dest: dir === "arr" ? "From" : "Destination" } } : th === "fgr" && dir === "arr" ? { ...tt0, heads: { ...tt0.heads, dest: "Από|From", gate: "Ιμάντας|Belt" } } : (th === "tr" || th === "cy" || th === "ee") && dir === "arr" ? { ...tt0, heads: { ...tt0.heads, dest: th === "tr" ? "Nereden From" : th === "cy" ? "Από From" : "From", gate: "Belt" } } : tt0;
   const show = vis.length ? rows.slice(pg * per * panels, pg * per * panels + per * panels) : [];
   const trS = (x: string) => { const m = tt.tr; if (!m) return x; for (const k of Object.keys(m).sort((a, b) => b.length - a.length)) if (x.startsWith(k)) return m[k] + x.slice(k.length); return x; };
   const cellOf = (f: any, c: Col, st0: any) => { const st = { ...st0, txt: trS(tt.nogs ? st0.txt.replace(/ · Gate \S+$/, "") : st0.txt) }; const t = dir === "dep" ? f.dep : f.arr; const ap = dir === "dep" ? f.destination : f.origin; const ltz = (dir === "dep" ? f.origin?.tz : f.destination?.tz) || tz;
@@ -182,7 +198,7 @@ export function TerminalBoard({ iata, dir: dir0, date, onClose, onDir, onOpen, c
     switch (c) {
       case "time": return f.liveOnly ? txt(f.observedAt ? fmtT(f.observedAt, ltz) : "LIVE", 5) : txt(fmtT(t.scheduled, ltz), 5);
       case "est": { const e = t.actual || t.estimated; return e && e !== t.scheduled ? fmtT(e, ltz) : ""; }
-      case "dest": { let n = (tt.local && f.localName) || ap?.city || ap?.name || ap?.iata || ""; if (tt.caps) n = n.toUpperCase(); if (tt.iata && ap?.iata && !n.includes(ap.iata)) n += ` (${ap.iata})`; return tt.iata ? <b>{n}</b> : txt(n, 15); }
+      case "dest": { if (th === "mag") { const n0 = ap?.city || ap?.name || ap?.iata || ""; return <Mq t={n0} on />; } let n = (tt.local && f.localName) || ap?.city || ap?.name || ap?.iata || ""; if (tt.caps) n = n.toUpperCase(); if (tt.iata && ap?.iata && !n.includes(ap.iata)) n += ` (${ap.iata})`; return tt.iata ? <b>{n}</b> : txt(n, 15); }
       case "fl": return <span className="tb-fl">{!solari && !tt.cols.includes("tile") && !tt.cols.includes("logo") && <Logo a={f.airline} />}{txt(th === "fra" ? f.number.replace(/^([A-Z0-9]{2})/, "$1 ") : tt.spc ? f.number.replace(/^([A-Z]{3}(?=\d)|[A-Z0-9]{2})(\d)/, "$1 $2") : f.number, 7)}</span>;
       case "via": return f.via || "";
       case "tile": return <Tile a={f.airline} />;
@@ -191,7 +207,8 @@ export function TerminalBoard({ iata, dir: dir0, date, onClose, onDir, onOpen, c
       case "gate": { const g = (dir === "dep" ? t.gate : f.arr?.baggage) || ""; return (tt as any).gbox && g ? <i className="tb-g" data-z={g[0]}>{g}</i> : txt(g, 4); }
       case "term": return t.terminal ? (th === "fra" && !/^T/.test(t.terminal) ? "T" + t.terminal : t.terminal) : "";
       case "icon": return st.k ? <i className={"tb-ico " + st.k} /> : null;
-      case "st": { const dvS = solari && /\bdvx\b/.test(st.k) ? divLabel(f, dir, true) : null; return <span className={"tb-st " + st.k}>{solari ? <Flap text={dvS || st.txt} w={18} /> : st.txt}</span>; }
+      case "st": { const dvS = solari && /\bdvx\b/.test(st.k) ? divLabel(f, dir, true) : null; if (th === "mag") { const mt = magTxt(f, dir, st, tz); const mk = /divert/i.test(mt) || /cancel|final call|flight closing|gate closed/i.test(mt) ? " mag-red" : /^boarding/i.test(mt) ? " mag-green" : ""; return <span className={"tb-st " + st.k + mk}><Mq t={mt} on /></span>; }
+      return <span className={"tb-st " + st.k}>{solari ? <Flap text={dvS || st.txt} w={18} /> : st.txt}</span>; }
     } };
   const fraSt = (st: any) => th === "fra" ? <span className={"tb-st " + st.k}>{st.txt}</span> : null;
   const panel = (list: any[], k: number) => <div className="tb-panel" key={k}>
